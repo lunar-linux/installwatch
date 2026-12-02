@@ -107,7 +107,7 @@ jobs:
             flags+=(--prerelease)
           fi
           gh release create "${TAG}" \
-            --title "installwatch ${VERSION}" \
+            --title "Version ${VERSION}" \
             --notes-file release-notes.md \
             --verify-tag \
             "${flags[@]}" \
