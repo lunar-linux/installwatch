@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test and publish release
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # actions/checkout does not keep the annotation of an annotated tag, so
+      # fetch the tag again to get its message for the release notes.
+      - name: Fetch tag annotation
+        run: git fetch --force origin "+refs/tags/${TAG}:refs/tags/${TAG}"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool xz-utils
+
+      - name: Bootstrap and configure
+        run: |
+          ./autogen.sh
+          ./configure
+
+      - name: Check tag matches configure.ac version
+        run: |
+          version=$(sed -n 's/^PACKAGE_VERSION=.\(.*\).$/\1/p' configure)
+          if [ "v${version}" != "${TAG}" ]; then
+            echo "::error::Tag ${TAG} does not match version ${version} in configure.ac"
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Build and run tests
+        run: |
+          make -j"$(nproc)"
+          make check
+
+      # Builds the tarballs and builds/tests them once more from a clean unpack.
+      - name: Build and check release tarballs
+        run: |
+          make distcheck
+          sha256sum installwatch-"${VERSION}".tar.* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Write release notes
+        run: |
+          repo_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+
+          # Release candidates are compared with the previous tag of any kind;
+          # final releases skip earlier release candidates so the notes cover
+          # everything since the last final release.
+          exclude=()
+          case "${TAG}" in
+            *rc*|*alpha*|*beta*) prerelease=true ;;
+            *) prerelease=false
+               exclude=('--exclude=*rc*' '--exclude=*alpha*' '--exclude=*beta*') ;;
+          esac
+          echo "PRERELEASE=${prerelease}" >> "$GITHUB_ENV"
+
+          prev=$(git describe --tags --abbrev=0 "${exclude[@]}" "${TAG}^" 2>/dev/null || true)
+
+          {
+            # The tag message, without its subject line and signature.
+            body=$(git tag -l "${TAG}" --format='%(contents:body)')
+            if [ -n "${body}" ]; then
+              printf '%s\n\n' "${body}"
+            fi
+
+            if [ -n "${prev}" ]; then
+              echo "## Changes since ${prev}"
+              range="${prev}..${TAG}"
+            else
+              echo "## Changes"
+              range="${TAG}"
+            fi
+            echo
+            git log --no-merges --invert-grep --grep='^Version bumped' \
+              --format="- %s ([%h](${repo_url}/commit/%H))" "${range}"
+
+            if [ -n "${prev}" ]; then
+              echo
+              echo "**Full changelog**: ${repo_url}/compare/${prev}...${TAG}"
+            fi
+          } > release-notes.md
+
+          cat release-notes.md
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [ "${PRERELEASE}" = true ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "${TAG}" \
+            --title "installwatch ${VERSION}" \
+            --notes-file release-notes.md \
+            --verify-tag \
+            "${flags[@]}" \
+            installwatch-"${VERSION}".tar.gz \
+            installwatch-"${VERSION}".tar.xz \
+            SHA256SUMS
