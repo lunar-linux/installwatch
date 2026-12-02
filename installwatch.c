@@ -4050,33 +4050,51 @@ int openat (int dirfd, const char *path, int flags, ...) {
 	return result;
 }
 
+/*
+ * Linux can't change the mode of a symlink, so libc refuses
+ * fchmodat(AT_SYMLINK_NOFOLLOW) on one with EOPNOTSUPP. The wrapper
+ * below uses chmod(), which follows the link: refuse those calls first,
+ * or the link's own mode (0777) lands on its target.
+ */
+static int nofollow_symlink(const char *path, int flag) {
+	struct stat info;
+
+	if (!(flag & AT_SYMLINK_NOFOLLOW))
+		return 0;
+	return !true_lstat(path, &info) && S_ISLNK(info.st_mode);
+}
+
 int fchmodat (int dirfd, const char *path, mode_t mode, int flag) {
  	
  	int result;
  	instw_t instw;
  
+ 	if (!libc_handle)
+ 		initialize();
+ 
  	/* If all we are doing is normal open, forgo refcounting, etc. */
          if(dirfd == AT_FDCWD || *path == '/')
 		{
 		 #if DEBUG
-			debug(2, "fchmodat(%d,%s,0%o)\n", dirfd, path, mode);
+			debug(2, "fchmodat(%d,%s,0%o,%d)\n", dirfd, path, mode, flag);
 		 #endif
+		 if (nofollow_symlink(path, flag)) {
+			errno = EOPNOTSUPP;
+			return -1;
+		 }
 		 return chmod(path, mode);
 		}
  
  	REFCOUNT;
  
- 	if (!libc_handle)
- 		initialize();
- 
 #if DEBUG
- 	debug(2, "fchmodat(%d,%s,0%o)\n", dirfd, path, mode);
+ 	debug(2, "fchmodat(%d,%s,0%o,%d)\n", dirfd, path, mode, flag);
 #endif
  	
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP))
- 		return true_chmod(path,mode);
+ 		return true_fchmodat(dirfd,path,mode,flag);
 	
  	instw_new(&instw);
  	instw_setpathrel(&instw,dirfd,path);
@@ -4084,6 +4102,12 @@ int fchmodat (int dirfd, const char *path, mode_t mode, int flag) {
 #if DEBUG
  	instw_print(&instw);
 #endif
+ 	
+ 	if (nofollow_symlink(instw.path, flag)) {
+ 		instw_delete(&instw);
+ 		errno = EOPNOTSUPP;
+ 		return -1;
+ 	}
  	
  	result=chmod(instw.path,mode);
  	

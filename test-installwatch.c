@@ -303,6 +303,43 @@ void test_unlinkat(void) {
   close(fd);
   unlinkat(AT_FDCWD, TESTFILE, 0);
 }
+
+/* fchmodat(AT_SYMLINK_NOFOLLOW) on a symlink must leave its target alone,
+ * through both the AT_FDCWD and the dirfd path; a regular file still gets
+ * its mode. */
+int test_fchmodat_nofollow(void) {
+  struct stat info;
+  int fd, dirfd, ok = 1;
+
+  printf("Testing fchmodat AT_SYMLINK_NOFOLLOW... ");
+  fd = creat(TESTFILE, 0600);
+  close(fd);
+  symlink(TESTFILE, TESTFILE2);
+
+  if (fchmodat(AT_FDCWD, TESTFILE2, 0777, AT_SYMLINK_NOFOLLOW) == 0)
+    ok = 0;
+  dirfd = open("/tmp", O_RDONLY | O_DIRECTORY);
+  if (fchmodat(dirfd, "installwatch-test2", 0777, AT_SYMLINK_NOFOLLOW) == 0)
+    ok = 0;
+  if (stat(TESTFILE, &info) != 0 || (info.st_mode & 07777) != 0600)
+    ok = 0;
+
+  if (fchmodat(dirfd, "installwatch-test", 0640, AT_SYMLINK_NOFOLLOW) != 0)
+    ok = 0;
+  if (stat(TESTFILE, &info) != 0 || (info.st_mode & 07777) != 0640)
+    ok = 0;
+
+  close(dirfd);
+  unlink(TESTFILE2);
+  unlink(TESTFILE);
+
+  puts(ok ? "passed" : "failed");
+  if (ok)
+    passed++;
+  else
+    failed++;
+  return !ok;
+}
 #endif
 
 #ifdef HAVE_UTIMENSAT
@@ -410,6 +447,7 @@ int main(int argc, char **argv) {
   do_test("symlinkat", test_symlinkat, 4);
   do_test("mkdirat", test_mkdirat, 2);
   do_test("unlinkat", test_unlinkat, 2);
+  test_fchmodat_nofollow();
 #endif
 #ifdef HAVE_UTIMENSAT
   do_test("utimensat", test_utimensat, 2);
