@@ -8,3 +8,4 @@ int ftruncate64(int fd, __off64_t length);
 int open64(const char *pathname, int flags, ...);
 FILE *fopen64(const char *pathname, const char *mode);
 int creat64(const char *pathname, __mode_t mode);
+int openat64(int dirfd, const char *pathname, int flags, ...);
