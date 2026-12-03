@@ -304,6 +304,18 @@ void test_unlinkat(void) {
   unlinkat(AT_FDCWD, TESTFILE, 0);
 }
 
+/* openat64() relative to a directory: the wrapper, then open64(), then
+ * unlink(). */
+void test_openat64(void) {
+  int dirfd, fd;
+
+  dirfd = open("/tmp", O_RDONLY | O_DIRECTORY);
+  fd = openat64(dirfd, TESTFILE + 5, O_CREAT | O_WRONLY, 0600);
+  close(fd);
+  close(dirfd);
+  unlink(TESTFILE);
+}
+
 /* fchmodat(AT_SYMLINK_NOFOLLOW) on a symlink must leave its target alone,
  * through both the AT_FDCWD and the dirfd path; a regular file still gets
  * its mode. */
@@ -447,6 +459,7 @@ int main(int argc, char **argv) {
   do_test("symlinkat", test_symlinkat, 4);
   do_test("mkdirat", test_mkdirat, 2);
   do_test("unlinkat", test_unlinkat, 2);
+  do_test("openat64", test_openat64, 4);
   test_fchmodat_nofollow();
 #endif
 #ifdef HAVE_UTIMENSAT

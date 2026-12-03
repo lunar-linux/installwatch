@@ -159,6 +159,7 @@ static int (*true_truncate64)(const char *, __off64_t);
 
 #if (GLIBC_MINOR >= 4)
 static int (*true_openat)(int, const char *, int, ...);
+static int (*true_openat64)(int, const char *, int, ...);
 static int (*true_fchmodat)(int, const char *, mode_t, int);
 static int (*true_fchownat)(int, const char *, uid_t, gid_t, int);
 static int (*true_fxstatat)(int, int, const char *, struct stat *, int);
@@ -475,6 +476,7 @@ static void initialize(void) {
 #if (GLIBC_MINOR >= 4)
 
 	true_openat      = dlsym(handle, "openat");
+	true_openat64    = dlsym(handle, "openat64");
 	true_fchmodat    = dlsym(handle, "fchmodat");
 	true_fchownat    = dlsym(handle, "fchownat");
 	true_fxstatat    = dlsym(handle, "__fxstatat");
@@ -4047,6 +4049,55 @@ int openat (int dirfd, const char *path, int flags, ...) {
  	
  	instw_delete(&instw);
  
+	return result;
+}
+
+/*
+ * Programs built with _FILE_OFFSET_BITS=64 on 32-bit targets call
+ * openat64() instead of openat(); tar and coreutils create files this
+ * way, so without this wrapper those files are not logged.
+ */
+int openat64 (int dirfd, const char *path, int flags, ...) {
+	mode_t mode = 0;
+	va_list arg;
+	if(flags & O_CREAT) {
+		va_start(arg, flags);
+		mode = va_arg(arg, mode_t);
+		va_end (arg);
+	}
+
+	int result;
+	instw_t instw;
+
+	/* If all we are doing is normal open, forgo refcounting, etc. */
+	if(dirfd == AT_FDCWD || *path == '/')
+		return open64(path, flags, mode);
+
+	REFCOUNT;
+
+	if (!libc_handle)
+		initialize();
+
+#if DEBUG
+	debug(2, "openat64(%d, %s, 0x%x, 0%o)\n", dirfd, path, flags, mode);
+#endif
+
+	/* We were asked to work in "real" mode */
+	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
+	   !(__instw.gstatus & INSTW_OKWRAP))
+		return true_openat64(dirfd,path,flags,mode);
+
+	instw_new(&instw);
+	instw_setpathrel(&instw,dirfd,path);
+
+#if DEBUG
+	instw_print(&instw);
+#endif
+
+	result=open64(instw.path,flags,mode);
+
+	instw_delete(&instw);
+
 	return result;
 }
 
