@@ -4036,7 +4036,7 @@ int openat (int dirfd, const char *path, int flags, ...) {
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP))
- 		return true_open(path,flags,mode);
+ 		return true_openat(dirfd,path,flags,mode);
 	
  	instw_new(&instw);
  	instw_setpathrel(&instw,dirfd,path);
@@ -4204,15 +4204,7 @@ int fchownat (int dirfd, const char *path,uid_t owner,gid_t group,int flags) {
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP)) {
 
-		 /* If we have AT_SYMLINK_NOFOLLOW then we need  */
-		 /* lchwon() behaviour, according to fchownat(2) */
-
-		 if ( flags & AT_SYMLINK_NOFOLLOW ) {
-		    return true_lchown(path, owner, group); 
-		 }
-		 else {
-		    return true_chown(path, owner, group);
-		 }
+		return true_fchownat(dirfd, path, owner, group, flags);
  	}
 	
  	instw_new(&instw);
@@ -4277,15 +4269,7 @@ int __fxstatat (int version, int dirfd, const char *path, struct stat *s, int fl
  	   !(__instw.gstatus & INSTW_OKWRAP)) {
 
 
-		 /* If we have AT_SYMLINK_NOFOLLOW then we need  */
-		 /* lstat() behaviour, according to fstatat(2) */
-
-		 if ( flags & AT_SYMLINK_NOFOLLOW ) {
-		    return true_lxstat(version, path, s); 
-		 }
-		 else {
- 		    return true_xstat(version, path, s);
-		 }
+		return true_fxstatat(version, dirfd, path, s, flags);
 	}
 
 	
@@ -4349,15 +4333,7 @@ int __fxstatat64 (int version, int dirfd, const char *path, struct stat64 *s, in
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP)) {
 
-		 /* If we have AT_SYMLINK_NOFOLLOW then we need  */
-		 /* lstat() behaviour, according to fstatat(2) */
-
-		 if ( flags & AT_SYMLINK_NOFOLLOW ) {
-		    return true_lxstat64(version, path, s); 
-		 }
-		 else {
- 		    return true_xstat64(version, path, s);
-		 }
+		return true_fxstatat64(version, dirfd, path, s, flags);
 	}
 
 	
@@ -4457,7 +4433,7 @@ int mkdirat (int dirfd, const char *path, mode_t mode) {
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP))
- 		return true_mkdir(path,mode);
+ 		return true_mkdirat(dirfd,path,mode);
 	
  	instw_new(&instw);
  	instw_setpathrel(&instw,dirfd,path);
@@ -4544,7 +4520,7 @@ int __xmknodat (int version, int dirfd,const char *path,mode_t mode,dev_t *dev) 
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP))
- 		return true_xmknod(version, path, mode, dev);
+ 		return true_xmknodat(version, dirfd, path, mode, dev);
 	
  	instw_new(&instw);
  	instw_setpathrel(&instw,dirfd,path);
@@ -4593,7 +4569,7 @@ int renameat (int olddirfd, const char *oldpath,
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP))
- 		return true_rename(oldpath, newpath);
+ 		return true_renameat(olddirfd, oldpath, newdirfd, newpath);
 	
  	instw_new(&instwold);
  	instw_new(&instwnew);
@@ -4640,7 +4616,7 @@ int symlinkat (const char *oldpath, int dirfd, const char *newpath) {
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP))
- 		return true_symlink(oldpath, newpath);
+ 		return true_symlinkat(oldpath, dirfd, newpath);
 	
  	instw_new(&instw);
  	instw_setpathrel(&instw,dirfd,newpath);
@@ -4693,15 +4669,7 @@ int unlinkat (int dirfd, const char *path, int flags) {
  	/* We were asked to work in "real" mode */
  	if(!(__instw.gstatus & INSTW_INITIALIZED) ||
  	   !(__instw.gstatus & INSTW_OKWRAP)) {
-	 	/* If we have AT_REMOVEDIR then we need        */
-		 /* rmdir() behaviour, according to unlinkat(2) */
-
-		 if ( flags & AT_REMOVEDIR ) {
-		    result=true_rmdir(path); 
-		 }
-		 else {
-	 	    result=true_unlink(path);
-		 }
+		return true_unlinkat(dirfd, path, flags);
 	}
  	
 	
